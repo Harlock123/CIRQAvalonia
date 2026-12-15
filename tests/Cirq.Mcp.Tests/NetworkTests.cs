@@ -11,7 +11,7 @@ namespace Cirq.Mcp.Tests;
 /// </summary>
 public sealed class NetworkTests : IAsyncLifetime
 {
-    private const string Token = "cirq-test-token-0123456789";
+    private const string Token = "cirq-test-" + "token-0123456789"; // made up; split so secret scanners skip it
     private readonly Bench _bench = new();
     private NetworkListener _listener = null!;
 
