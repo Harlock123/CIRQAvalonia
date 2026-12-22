@@ -59,6 +59,10 @@ for rid in "${RIDS[@]}"; do
   out="$STAGE/$rid"
   log="$STAGE/$rid.log"
 
+  # One self-extracting file: IncludeNativeLibrariesForSelfExtract packs Skia, HarfBuzz and the
+  # platform's native libraries inside, and IncludeAllContentForSelfExtract packs everything else
+  # too (the SDK warns that it is a legacy mode; it stays, as in the rest of the family).
+  #
   # PublishTrimmed is deliberately OFF. The properties inspector and the .cirq
   # serializer both discover component parameters by reflection
   # (ComponentReflection.EditableProperties), so a trimmer would strip properties
@@ -77,6 +81,7 @@ for rid in "${RIDS[@]}"; do
       --verbosity quiet \
       -p:PublishSingleFile=true \
       -p:IncludeNativeLibrariesForSelfExtract=true \
+      -p:IncludeAllContentForSelfExtract=true \
       -p:EnableCompressionInSingleFile=true \
       -p:PublishTrimmed=false \
       -p:PublishReadyToRun=false \
@@ -97,8 +102,47 @@ for rid in "${RIDS[@]}"; do
   pkg="$STAGE/$name"
   mkdir -p "$pkg"
 
+  # Skia and HarfBuzz (and on a Mac Avalonia's own native library) must be packed inside the one
+  # file, for the same machine as the program, with nothing left beside it.
+  case "$rid" in
+    win-*) program=Cirq.UI.exe; libs="libSkiaSharp.dll libHarfBuzzSharp.dll" ;;
+    osx-*) program=Cirq.UI;     libs="libSkiaSharp.dylib libHarfBuzzSharp.dylib libAvaloniaNative.dylib" ;;
+    *)     program=Cirq.UI;     libs="libSkiaSharp.so libHarfBuzzSharp.so" ;;
+  esac
+  # shellcheck disable=SC2086
+  if ! python3 "$ROOT/tools/check_single_file.py" "$out/$program" $libs > "$STAGE/$rid-check.log" 2>&1; then
+    echo "      not one self-contained file:"
+    sed 's/^/      /' "$STAGE/$rid-check.log"
+    failed+=("$rid")
+    continue
+  fi
+
   if [[ "$rid" == win-* ]]; then
     cp "$out/Cirq.UI.exe" "$pkg/CirqAvalonia.exe"
+  elif [[ "$rid" == osx-* ]]; then
+    # On macOS the editor goes in an app bundle, CirqAvalonia.app, with its icon, so Finder and the
+    # Dock show it and it opens without a Terminal window. codesign then seals the whole bundle ad hoc
+    # (there's no developer ID), Info.plist and the icon included: an unsealed bundle is one macOS
+    # calls "damaged" rather than offering Open Anyway. codesign only exists on a Mac, which is why
+    # CI builds the macOS archives on a macOS runner.
+    app="$pkg/CirqAvalonia.app"
+    bundle_version="${VERSION%%[-+]*}"   # CFBundleVersion is numbers and dots only
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    cp "$out/Cirq.UI" "$app/Contents/MacOS/CirqAvalonia"
+    chmod +x "$app/Contents/MacOS/CirqAvalonia"
+    cp "$ROOT/src/Cirq.UI/Assets/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+    sed "s/__VERSION__/$bundle_version/g" "$ROOT/packaging/macos/Info.plist" > "$app/Contents/Info.plist"
+    python3 -c "import plistlib, sys; plistlib.load(open(sys.argv[1], 'rb'))" "$app/Contents/Info.plist"
+    if command -v codesign >/dev/null 2>&1; then
+      if ! { codesign --force --sign - "$app" && codesign --verify --deep --strict "$app"; } > "$STAGE/$rid-sign.log" 2>&1; then
+        echo "      codesign FAILED:"
+        sed 's/^/      /' "$STAGE/$rid-sign.log"
+        failed+=("$rid")
+        continue
+      fi
+    else
+      echo "      (no codesign here: CirqAvalonia.app is unsealed; release builds come from a Mac)"
+    fi
   else
     cp "$out/Cirq.UI" "$pkg/CirqAvalonia"
     chmod +x "$pkg/CirqAvalonia"
@@ -118,6 +162,7 @@ for rid in "${RIDS[@]}"; do
       --verbosity quiet \
       -p:PublishSingleFile=true \
       -p:IncludeNativeLibrariesForSelfExtract=true \
+      -p:IncludeAllContentForSelfExtract=true \
       -p:EnableCompressionInSingleFile=true \
       -p:PublishTrimmed=false \
       -p:PublishReadyToRun=false \
@@ -150,7 +195,7 @@ and Gatekeeper blocks the first launch. You only need to do this once.
 
 Without a terminal:
 
-  1. Double-click CirqAvalonia. macOS refuses and offers only Done or Move to
+  1. Double-click CirqAvalonia.app. macOS refuses and offers only Done or Move to
      Bin. Choose Done -- that refusal is what arms the next step.
   2. Open System Settings > Privacy & Security and scroll to Security. An
      "Open Anyway" button is now there, naming the app.
@@ -161,8 +206,8 @@ after a blocked attempt and lapses after about an hour.
 
 Or from a terminal:
 
-    xattr -d com.apple.quarantine CirqAvalonia
-    ./CirqAvalonia
+    xattr -dr com.apple.quarantine CirqAvalonia.app cirq
+    open CirqAvalonia.app
 
 Right-click > Open in Finder also works through macOS 14. Apple removed that
 bypass in macOS 15 (Sequoia).
@@ -193,7 +238,8 @@ EOF
           "$DIST/$name" "$name"
       fi
     else
-      tar -czf "$DIST/$name.tar.gz" "$name"
+      # COPYFILE_DISABLE: no ._ AppleDouble files for a Mac's extended attributes.
+      COPYFILE_DISABLE=1 tar -czf "$DIST/$name.tar.gz" "$name"
     fi )
 done
 

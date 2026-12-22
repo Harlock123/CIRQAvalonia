@@ -316,7 +316,16 @@ public class CommandLineTests : IDisposable
     public void VersionSaysSomething()
     {
         Assert.Equal(CommandLine.Ok, Run("version"));
-        Assert.NotEmpty(Output.Trim());
+        Assert.Matches(@"^cirq \d+\.\d+\.\d+", Output.Trim());
+    }
+
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("-v")]
+    public void VersionFlagsPrintTheNameAndVersion(string flag)
+    {
+        Assert.Equal(CommandLine.Ok, Run(flag));
+        Assert.StartsWith("cirq ", Output.Trim());
     }
 
     // ---- baselines -----------------------------------------------------------

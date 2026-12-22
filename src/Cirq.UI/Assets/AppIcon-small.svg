@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- AppIcon.svg with fewer, heavier lines, so it still reads at 16 to 24 px: the scope's wave on top, the
+       resistor's zigzag below, kept well apart. make-icons.sh uses it for those sizes. -->
+  <rect x="0" y="0" width="256" height="256" rx="48" fill="#1f2335"/>
+  <rect x="8" y="8" width="240" height="240" rx="40" fill="none" stroke="#7aa2f7" stroke-width="16"/>
+  <path d="M48 88 C64 40 88 40 104 88 S144 136 160 88 S192 40 208 88" fill="none" stroke="#9ece6a" stroke-width="24" stroke-linecap="round"/>
+  <path d="M40 184 H64 L88 160 L128 208 L168 160 L192 184 H216" fill="none" stroke="#c0caf5" stroke-width="24"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

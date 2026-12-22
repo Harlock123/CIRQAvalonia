@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- CirqAvalonia: a resistor wired between two nodes, and above it the oscilloscope trace the simulator draws. -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1f2335"/>
+  <rect x="12" y="12" width="232" height="232" rx="48" fill="none" stroke="#7aa2f7" stroke-width="8"/>
+  <!-- the scope screen and its grid -->
+  <rect x="40" y="40" width="176" height="96" rx="14" fill="#16161e"/>
+  <g stroke="#2f3549" stroke-width="3">
+    <path d="M84 44 V132 M128 44 V132 M172 44 V132 M44 88 H212"/>
+  </g>
+  <path d="M48 88 C66 40 82 40 98 88 S130 136 148 88 S180 40 208 88" fill="none" stroke="#9ece6a"
+        stroke-width="10" stroke-linecap="round"/>
+  <!-- the resistor between two nodes -->
+  <g fill="none" stroke="#c0caf5" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 188 H74 L84 166 L102 210 L120 166 L138 210 L156 166 L174 210 L184 188 H212"/>
+  </g>
+  <circle cx="44" cy="188" r="12" fill="#ff9e64"/>
+  <circle cx="212" cy="188" r="12" fill="#ff9e64"/>
+</svg>

@@ -343,8 +343,27 @@ dotnet run --project src/Cirq.UI -- --mcp      # the MCP server on stdio, headle
 
 ## CI and releases
 
-`.github/workflows/release.yml` is the only workflow. It runs on a `v*` tag or by hand with a version; ordinary
-pushes run nothing. It tests the solution, then builds the PDF guide. After that it runs `scripts/publish-all.sh`
-for win-x64/x86/arm64, osx-x64/arm64 and linux-x64/arm64, and verifies each archive. Finally it publishes a GitHub
-release with `SHA256SUMS`, using the matching `CHANGELOG.md` section as its notes. A version with a suffix
-(`1.2.3-beta.1`) is marked as a pre-release.
+`.github/workflows/release.yml` is the only workflow. It runs on a `v*` tag, by hand with a version, and on every
+push to `main`. It tests the solution, then builds the PDF guide. After that it runs `scripts/publish-all.sh`
+for win-x64/x86/arm64, osx-x64/arm64 and linux-x64/arm64 (the two macOS ones on a `macos-15` runner, the rest on
+Linux), verifies each archive and starts the linux-x64 and osx-arm64 builds with `--version`. Finally it publishes a
+GitHub release with `SHA256SUMS`, using the matching `CHANGELOG.md` section as its notes; a push to `main` replaces
+the rolling `latest` pre-release instead. A version with a suffix (`1.2.3-beta.1`) is marked as a pre-release. The
+version is `<Version>` in `Directory.Build.props` (bump it with each release); a tag's version overrides it.
+
+- **The icon** is drawn in `src/Cirq.UI/Assets/AppIcon.svg` (and `AppIcon-small.svg`, on a pixel grid for 16 to
+  24 px): a resistor between two nodes under the oscilloscope's trace. `Assets/make-icons.sh` renders them into
+  `AppIcon.ico` (the `ApplicationIcon` of both the editor and `cirq`, and every window's `Icon`), `AppIcon.png`
+  (embedded, for `install-desktop`) and `AppIcon.icns`; commit what it writes. A new window in XAML needs
+  `Icon="/Assets/AppIcon.ico"`; one built in code, `Icon = AppIcon.Window()` (`Services/AppIcon.cs`). On macOS
+  `publish-all.sh` puts the editor in `CirqAvalonia.app` with `AppIcon.icns` and `packaging/macos/Info.plist`, then
+  `codesign --force --sign -` seals the whole bundle ad hoc and `codesign --verify --deep --strict` checks it, which
+  needs a Mac. There's no developer ID or notarization, so users click **Open Anyway** in System Settings › Privacy
+  & Security; that button needs the sealed signature, and an unsealed bundle is called "damaged" instead. On Linux
+  `CirqAvalonia install-desktop` writes the desktop entry (`Services/DesktopEntry.cs`; `StartupWMClass` is the
+  window's class, the assembly name `Cirq.UI`). `CirqAvalonia --version` and `cirq --version` print
+  `<name> <version>` and exit without a window.
+- **One self-extracting file.** Publish with both `IncludeNativeLibrariesForSelfExtract` and
+  `IncludeAllContentForSelfExtract` (keep the second, though the SDK warns). `publish-all.sh` runs
+  `tools/check_single_file.py` on the editor: Skia, HarfBuzz (and on a Mac Avalonia's native library) packed
+  inside, for the right machine, nothing beside it.

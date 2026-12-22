@@ -116,6 +116,7 @@ public sealed class StorageProviderFileDialogs : ICircuitFileDialogs
 
         var dialog = new Window
         {
+            Icon = Cirq.UI.Services.AppIcon.Window(),
             Title = askOffset ? "Load offset" : "Load an image",
             Width = 460,
             SizeToContent = SizeToContent.Height,
@@ -412,6 +413,7 @@ public sealed class StorageProviderFileDialogs : ICircuitFileDialogs
 
         var dialog = new Window
         {
+            Icon = Cirq.UI.Services.AppIcon.Window(),
             Title = "Export",
             Width = 430,
             SizeToContent = SizeToContent.Height,
@@ -589,6 +591,7 @@ public sealed class StorageProviderFileDialogs : ICircuitFileDialogs
 
         var dialog = new Window
         {
+            Icon = Cirq.UI.Services.AppIcon.Window(),
             Title = title,
             Width = 460,
             SizeToContent = SizeToContent.Height,

@@ -4,12 +4,17 @@ name: Release
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
+# Every push to main builds the same set into the rolling `latest` pre-release, versioned from
+# Directory.Build.props, so the newest work can be downloaded before it is tagged.
+#
 # The seven platform builds run in parallel, each calling the same
 # scripts/publish-all.sh that is used locally — so the publish flags have one
 # definition and CI cannot quietly drift from a developer's machine.
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -24,7 +29,7 @@ permissions:
   contents: read
 
 env:
-  DOTNET_VERSION: '10.0.x'
+  DOTNET_VERSION: '10.0.401' # pinned like the rest of the family
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
@@ -35,24 +40,33 @@ concurrency:
 jobs:
   prepare:
     name: Resolve version
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
     steps:
+      - uses: actions/checkout@v7
+
       - id: resolve
         # Context values arrive as environment variables rather than being interpolated
         # into the script text, so a tag name can never be executed as shell.
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          rolling=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             version="$INPUT_VERSION"
-          else
+          elif [ "$REF_TYPE" = "tag" ]; then
             version="${TAG_NAME#v}"
+          else
+            # A push to main: the version the code says it is, into the rolling `latest` pre-release.
+            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)"
+            rolling=true
           fi
 
           # Fail here rather than after twenty minutes of building under a bad name.
@@ -67,17 +81,25 @@ jobs:
             *)   prerelease=false ;;
           esac
 
+          if [ "$rolling" = true ]; then
+            prerelease=true
+            release_tag=latest
+          else
+            release_tag="v$version"
+          fi
+
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
           echo "Releasing $version (prerelease=$prerelease)"
 
   test:
     name: Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -93,11 +115,11 @@ jobs:
   guide:
     name: User guide
     needs: [prepare]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -119,7 +141,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: ./scripts/build-guide.sh "$VERSION"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: guide
           path: |
@@ -130,7 +152,9 @@ jobs:
   build:
     name: ${{ matrix.rid }}
     needs: [prepare, test]
-    runs-on: ubuntu-latest
+    # The macOS archives are built on a Mac: the app bundle is sealed with codesign, which only
+    # exists there, and the Apple-silicon runner can start the osx-arm64 build. The rest cross-build.
+    runs-on: ${{ startsWith(matrix.rid, 'osx-') && 'macos-15' || 'ubuntu-24.04' }}
     strategy:
       # Build every target even if one fails, so a broken platform is reported alongside
       # the six that worked instead of hiding them.
@@ -145,9 +169,9 @@ jobs:
           - linux-x64
           - linux-arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -160,7 +184,33 @@ jobs:
       - name: Verify the binary is for the right platform
         run: ./scripts/verify-artifacts.sh
 
-      - uses: actions/upload-artifact@v4
+      - name: Start it
+        # The builds this runner can run must start and print their version; on a Mac the bundle
+        # must also be sealed (an unsealed one is "damaged" rather than offered Open Anyway).
+        if: matrix.rid == 'linux-x64' || matrix.rid == 'osx-arm64' || matrix.rid == 'osx-x64'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          tar -xzf "dist/cirqavalonia-$VERSION-$RID.tar.gz" -C "$work"
+          pkg="$work/cirqavalonia-$VERSION-$RID"
+          if [[ "$RID" == osx-* ]]; then
+            app="$pkg/CirqAvalonia.app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Identifier|Format|Signature|Sealed Resources)'
+            program="$app/Contents/MacOS/CirqAvalonia"
+            [[ "$RID" == osx-arm64 ]] || exit 0   # an Intel build can't be started on this runner
+          else
+            program="$pkg/CirqAvalonia"
+          fi
+          out="$("$program" --version)"; echo "$out"
+          [[ "$out" == "CirqAvalonia $VERSION" ]]
+          out="$("$pkg/cirq" --version)"; echo "$out"
+          [[ "$out" == "cirq $VERSION" ]]
+
+      - uses: actions/upload-artifact@v7
         with:
           name: pkg-${{ matrix.rid }}
           # SHA256SUMS is left behind: each matrix job only knows its own archive, so the
@@ -174,19 +224,19 @@ jobs:
   release:
     name: Publish release
     needs: [prepare, build, guide]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: pkg-*
           merge-multiple: true
           path: dist
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: guide
           path: dist
@@ -208,8 +258,21 @@ jobs:
       - name: Release notes
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
           set -euo pipefail
+
+          if [ "$RELEASE_TAG" = latest ]; then
+            {
+              echo "The newest build of \`main\` ($GITHUB_SHA), rebuilt on every push: what $VERSION will be, before it"
+              echo "is tagged. Use a [tagged release](${{ github.server_url }}/${{ github.repository }}/releases) for"
+              echo "something that stays put. On macOS, open \`CirqAvalonia.app\` once, choose **Done**, then"
+              echo "**System Settings › Privacy & Security › Open Anyway**. On Linux, \`./CirqAvalonia install-desktop\`"
+              echo "puts it in the app launcher with its icon."
+            } > notes.md
+            cat notes.md
+            exit 0
+          fi
 
           # What is *in* a release is the one thing the pipeline cannot work out for itself, so
           # it comes from CHANGELOG.md at the tagged commit. A missing entry warns rather than
@@ -241,7 +304,7 @@ jobs:
           | Windows, 64-bit (Intel/AMD) | \`cirqavalonia-$VERSION-win-x64.zip\` |
           | Windows, 32-bit | \`cirqavalonia-$VERSION-win-x86.zip\` |
           | Windows, ARM64 | \`cirqavalonia-$VERSION-win-arm64.zip\` |
-          | macOS, Apple Silicon (M-series) | \`cirqavalonia-$VERSION-osx-arm64.tar.gz\` |
+          | macOS, Apple Silicon (M-series) | \`cirqavalonia-$VERSION-osx-arm64.tar.gz\` (\`CirqAvalonia.app\`) |
           | macOS, Intel | \`cirqavalonia-$VERSION-osx-x64.tar.gz\` |
           | Linux, 64-bit (Intel/AMD) | \`cirqavalonia-$VERSION-linux-x64.tar.gz\` |
           | Linux, ARM64 | \`cirqavalonia-$VERSION-linux-arm64.tar.gz\` |
@@ -251,7 +314,7 @@ jobs:
           **macOS:** these builds are not signed or notarized, so Gatekeeper blocks the first
           launch. Without a terminal: try to open it, choose **Done**, then go to
           **System Settings > Privacy & Security** and click **Open Anyway**. From a terminal:
-          \`xattr -d com.apple.quarantine CirqAvalonia\`. Each macOS archive carries the same
+          \`xattr -dr com.apple.quarantine CirqAvalonia.app cirq\`. Each macOS archive carries the same
           instructions in \`MACOS-FIRST-RUN.txt\`.
 
           That is a decision rather than an oversight. Notarization is per build, not per project:
@@ -260,8 +323,8 @@ jobs:
           setup — and releases here currently land within hours of each other. The intent has not
           changed, and when it happens this paragraph goes away.
 
-          **Linux/macOS:** mark it executable if your extractor dropped the bit —
-          \`chmod +x CirqAvalonia\`.
+          **Linux:** mark it executable if your extractor dropped the bit — \`chmod +x CirqAvalonia\` —
+          then \`./CirqAvalonia install-desktop\` puts it in the app launcher with its icon.
 
           ---
 
@@ -278,8 +341,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
           set -euo pipefail
+
+          # The rolling pre-release is replaced whole, its tag moved to this commit.
+          if [ "$RELEASE_TAG" = latest ]; then
+            gh release delete latest --cleanup-tag --yes 2>/dev/null || true
+            gh release create latest dist/* \
+              --target "$GITHUB_SHA" \
+              --title "Latest build of main ($VERSION)" \
+              --notes-file notes.md \
+              --prerelease --latest=false
+            echo "Published ${{ github.server_url }}/${{ github.repository }}/releases/tag/latest"
+            exit 0
+          fi
           flags=()
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
 

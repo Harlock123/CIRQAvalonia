@@ -18,7 +18,9 @@ watch, or connect an outside agent such as Claude Code. See [AI: the chat and ag
 ## Download
 
 **[Get the latest release](../../releases/latest)**: the archive for your platform, then extract it and
-run `CirqAvalonia`. Each build is self-contained, so there is no .NET to install first.
+run `CirqAvalonia` (on a Mac, `CirqAvalonia.app`). Each program is one self-contained file, so there is no
+.NET to install first. A `latest` pre-release, rebuilt from every push to `main`, has the newest work before
+it is tagged.
 
 | Platform | Archive |
 | --- | --- |
@@ -29,6 +31,16 @@ run `CirqAvalonia`. Each build is self-contained, so there is no .NET to install
 The `cirq` command line comes in the same archive, and the User Guide PDF sits beside them on the
 release page. The macOS builds are not signed yet, so the first launch needs one extra step:
 see [Running](#running) below.
+
+- **Windows:** extract the zip and run `CirqAvalonia.exe`; the icon is in the program, so a shortcut to
+  it shows it.
+- **macOS:** extract the archive and move `CirqAvalonia.app` to Applications. The first time, open it,
+  choose **Done**, then **System Settings › Privacy & Security › Open Anyway** (see [Running](#running));
+  or from a terminal, `xattr -dr com.apple.quarantine CirqAvalonia.app`.
+- **Linux:** extract the archive, then `./CirqAvalonia install-desktop` puts it in the app launcher with its
+  icon (`uninstall-desktop` takes it out; run it again if you move the program).
+
+`CirqAvalonia --version` and `cirq --version` print the version and exit.
 
 ```
 CirqAvalonia.slnx
@@ -76,7 +88,7 @@ Either route below clears it, permanently — you only do this once per download
 
 **Without a terminal:**
 
-1. Double-click `CirqAvalonia`. macOS refuses, offering only **Done** or **Move to Bin**. Choose
+1. Double-click `CirqAvalonia.app`. macOS refuses, offering only **Done** or **Move to Bin**. Choose
    Done — the refusal is the step that arms the next one.
 2. Open **System Settings → Privacy & Security** and scroll to **Security**. An **Open Anyway**
    button is now there, naming the app.
@@ -88,8 +100,8 @@ it lapses after about an hour.
 **Or from a terminal:**
 
 ```bash
-xattr -d com.apple.quarantine CirqAvalonia
-./CirqAvalonia
+xattr -dr com.apple.quarantine CirqAvalonia.app cirq
+open CirqAvalonia.app
 ```
 
 Right-clicking in Finder and choosing **Open** used to work as well, and still does through
@@ -104,10 +116,11 @@ oversight. Notarization is per build, not per project: every archive of every re
 Apple, come back, and be stapled individually. So the cost is not one afternoon of setup — it is a
 step welded onto every release, and releases here currently land within hours of each other. Apple
 is not quick at its end either. Until the pace settles down, the one-time click above is the better
-trade for everyone. The plan has not changed — a Developer ID certificate, hardened runtime and a
-notarized `.app` bundle — and when it happens this whole section goes away.
+trade for everyone. The plan has not changed — a Developer ID certificate, hardened runtime and
+notarization of the `.app` bundle — and when it happens this whole section goes away.
 
-On Linux, mark it executable if your extractor dropped the bit: `chmod +x CirqAvalonia`.
+On Linux, mark it executable if your extractor dropped the bit: `chmod +x CirqAvalonia`, then
+`./CirqAvalonia install-desktop` to put it in the app launcher with its icon.
 
 ## The command line
 
@@ -232,15 +245,21 @@ dragging a part, the same undo steps.
 ```
 
 Produces a self-contained single-file executable per platform in `dist/`, archived with the docs
-and a `SHA256SUMS`. All seven cross-build from any one machine, because the runtime packs come from
-NuGet.
+and a `SHA256SUMS`. Native libraries and all content are packed inside (`IncludeNativeLibrariesForSelfExtract`,
+`IncludeAllContentForSelfExtract`), and `tools/check_single_file.py` checks Skia and HarfBuzz are in the file,
+for the right machine, with nothing left beside it. On macOS the editor goes in `CirqAvalonia.app` with its
+icon and `packaging/macos/Info.plist`, sealed ad hoc with `codesign`; that needs a Mac, so CI builds the two
+macOS archives on a `macos-15` runner. The rest cross-build from any one machine, because the runtime packs
+come from NuGet. The version is `<Version>` in `Directory.Build.props` unless one is given.
 
 `./scripts/verify-artifacts.sh` then checks that each archive really holds a binary for the
 platform its name claims — a cross-build that targets the wrong architecture still exits 0 from
 `dotnet publish`, so the only way to know is to look at the binary.
 
 Releases are cut by [GitHub Actions](.github/workflows/release.yml), which runs the test suite,
-builds all seven targets in parallel, verifies each one, and publishes them to a release:
+builds all seven targets in parallel, verifies each one (and starts the linux-x64 and osx-arm64 builds
+with `--version`), and publishes them to a release. Every push to `main` does the same into the rolling
+`latest` pre-release; a tag makes a real one:
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
@@ -277,6 +296,9 @@ would tie the script to whatever machine it runs on.
 
 The macOS builds are neither signed nor notarized, so Gatekeeper quarantines them on download; each
 macOS archive carries a `MACOS-FIRST-RUN.txt` with the one command that clears it.
+
+The icon is drawn in `src/Cirq.UI/Assets/AppIcon.svg` (and `AppIcon-small.svg` for 16 to 24 px);
+`Assets/make-icons.sh` renders the `.ico`, `.png` and `.icns`.
 
 ## The engine
 

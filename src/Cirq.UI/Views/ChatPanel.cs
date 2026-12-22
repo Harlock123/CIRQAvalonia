@@ -1123,6 +1123,7 @@ public sealed class ChatPanel : DockPanel
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { remove, save, cancel } };
         var window = new Window
         {
+            Icon = Cirq.UI.Services.AppIcon.Window(),
             Title = server ? "Model Server API Key" : "Anthropic API Key", Width = 480, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = ChatLook.Panel,
             Content = new Border { Padding = new Thickness(16), Child = new StackPanel { Spacing = 12, Children = { text, box, buttons } } },

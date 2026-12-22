@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- The release version, for the editor and cirq alike. Both print it when asked for their version; a v* tag overrides it in CI
+         (scripts/publish-all.sh passes the tag's version). -->
+    <Version>1.7.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

@@ -18,6 +18,7 @@ public sealed class FirmwareDebuggerWindow : Window
         ArgumentNullException.ThrowIfNull(model);
         DataContext = model;
         Title = model.Title;
+        Icon = Cirq.UI.Services.AppIcon.Window();
         Width = 860;
         Height = 600;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;

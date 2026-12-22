@@ -1279,6 +1279,7 @@ public partial class MainWindow : Window
         var close = new Button { Name = "CloseButton", Content = "Close", Width = 90, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center };
         var dialog = new Window
         {
+            Icon = Cirq.UI.Services.AppIcon.Window(),
             Title = "Connect an AI Agent",
             Width = 640,
             SizeToContent = SizeToContent.Height,

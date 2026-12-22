@@ -8,6 +8,25 @@ Add the new section **before** tagging: the workflow reads the changelog at the 
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
+CirqAvalonia has its own icon, and on a Mac it is a proper app.
+
+### Added
+
+- **An icon**: a resistor under an oscilloscope trace, on the editor's and `cirq`'s executables and every window.
+- **macOS: `CirqAvalonia.app`**, an app bundle with the icon, sealed so the first launch offers **Open Anyway** in
+  System Settings › Privacy & Security instead of calling the app damaged.
+- **Linux: `./CirqAvalonia install-desktop`** puts the editor in the app launcher with its icon
+  (`uninstall-desktop` takes it out).
+- **`--version`** (or `-v`) on the editor and on `cirq` prints the name and version and exits.
+- **A `latest` pre-release**, rebuilt from every push to `main`.
+
+### Changed
+
+- `cirq version` prints `cirq 1.7.0` rather than the bare number.
+- Each download's programs are single self-extracting files with every native library and all content inside.
+
 ## [1.6.0] - 2026-11-20
 
 The AI Chat on any model: Claude, or one with an OpenAI-compatible API on this computer, on your network or in the

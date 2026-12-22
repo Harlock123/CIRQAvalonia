@@ -51,7 +51,7 @@ public static class CommandLine
                 "run" => Commands.RunTransient(new Options(rest), output, error),
                 "netlist" => Commands.Netlist(new Options(rest), output, error),
                 "info" => Commands.Info(new Options(rest), output, error),
-                "version" => Version(output),
+                "version" or "--version" or "-v" => Version(output),
                 _ => Unknown(verb, error),
             };
         }
@@ -77,8 +77,8 @@ public static class CommandLine
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
             .FirstOrDefault()?.InformationalVersion ?? "unknown";
 
-        // A build that was never given a version says so rather than claiming 1.0.0.
-        output.WriteLine(version.Split('+')[0]);
+        // "cirq 1.7.0": the program's name and its version, as every tool in the family prints them.
+        output.WriteLine($"cirq {version.Split('+')[0]}");
 
         return Ok;
     }
@@ -167,7 +167,7 @@ public static class CommandLine
               cirq run <circuit.cirq>       Run it and write the traces as CSV
               cirq netlist <circuit.cirq>   Write it out as a SPICE netlist, or --kicad for a board
               cirq info <circuit.cirq>      What is in it: parts, nets, probes, requirements
-              cirq version                  What version this is
+              cirq version                  What version this is (also --version, -v)
 
             Exit codes: 0 all well, 1 a requirement was not met, 2 the command was wrong.
 

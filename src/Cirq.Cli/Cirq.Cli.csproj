@@ -4,6 +4,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Cirq.Cli</RootNamespace>
     <AssemblyName>cirq</AssemblyName>
+    <!-- The editor's icon, so cirq.exe is recognisably the same program family in Explorer. -->
+    <ApplicationIcon>..\Cirq.UI\Assets\AppIcon.ico</ApplicationIcon>
     <!-- No Avalonia, and deliberately: this has to run where there is no display — a build
          machine, a container, somebody's CI. Everything it needs is the document, the engine and
          the requirements, none of which know what a window is. -->
